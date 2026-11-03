@@ -263,6 +263,29 @@
   .chips button { border: 0; background: var(--fill); border-radius: 999px; padding: 7px 14px; font-size: 15px; }
   .chips button:active { background: var(--fill-2); }
 
+  /* ---------- chrono de repos ---------- */
+  .rest-row .seg { display: flex; width: 100%; }
+  .rest-row .seg button { flex: 1; padding: 9px 4px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .timerbar {
+    position: fixed; left: 12px; right: 12px; z-index: 40; max-width: 576px; margin: 0 auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--label); color: var(--card); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .28);
+  }
+  body.has-tabs .timerbar { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+  .tb-prog { height: 4px; background: rgba(127, 127, 127, .35); }
+  .tb-prog span { display: block; height: 100%; background: var(--go); transition: width .25s linear; }
+  .tb-in { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; }
+  .tb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tb-label { font-size: 13px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb-time { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tb-btn { border: 0; border-radius: 10px; min-width: 50px; height: 42px; background: rgba(127, 127, 127, .3); color: inherit; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tb-btn.stop { min-width: 42px; display: grid; place-items: center; }
+  .tb-btn svg { width: 18px; height: 18px; }
+  body.has-timer main { padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+  body.has-timer .toast { bottom: calc(106px + env(safe-area-inset-bottom, 0px)); }
+  body.has-timer.has-tabs .toast { bottom: calc(164px + env(safe-area-inset-bottom, 0px)); }
+
   /* ---------- séance en cours : fait / reste ---------- */
   .progress { padding: 12px 16px 14px; margin-bottom: 12px; }
   .pg-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15px; margin-bottom: 9px; }
@@ -648,6 +671,17 @@
   </div>
 </div>
 
+<!-- Chrono de repos (visible partout pendant qu'il tourne) -->
+<div class="timerbar" id="timerBar" hidden>
+  <div class="tb-prog" aria-hidden="true"><span id="tbProg"></span></div>
+  <div class="tb-in">
+    <div class="tb-main"><span class="tb-label" id="tbLabel">Repos</span><span class="tb-time" id="tbTime" role="timer">2:00</span></div>
+    <button class="tb-btn" id="tbMinus" aria-label="Retirer 15 secondes">−15</button>
+    <button class="tb-btn" id="tbPlus" aria-label="Ajouter 15 secondes">+15</button>
+    <button class="tb-btn stop" id="tbStop" aria-label="Arrêter le chrono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+</div>
+
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -656,7 +690,7 @@
 (function () {
   const STORE_KEY = "carnet_de_charge_v1";
   const THEME_KEY = "carnet_de_charge_theme";
-  const APP_VERSION = "3.4";
+  const APP_VERSION = "3.5";
   // Les nouveautés (vidéo + notes de version) s'affichent une fois quand cette valeur change.
   const NEWS_VERSION = "3.2";
   // Serveur de notifications (Cloudflare Worker, dossier push-server/) et sa clé publique VAPID.
@@ -1509,6 +1543,13 @@
       <h2 class="sh">Noter la séance</h2>
       <div class="group" id="logSets">${setTableHTML(rows, prev, ex, false)}</div>
       <p class="sf">Change la charge d'une série si tu baisses en cours de route. Touche « Précédent » pour recopier ta série de la dernière fois.</p>
+      <h2 class="sh">Chrono de repos</h2>
+      <div class="group"><div class="row rest-row"><span class="seg" id="restSeg" role="group" aria-label="Lancer un repos">
+        ${REST_PRESETS.map((s) => `<button data-rest="${s}" class="${s === restDefault(ex) ? "on" : ""}" aria-label="Lancer un repos de ${fmtClock(s)}">${fmtClock(s)}</button>`).join("")}
+      </span></div></div>
+      <p class="sf">${state.notif.on
+        ? "Touche une durée pour lancer le chrono. Il sonne à la fin, même appli fermée ou téléphone verrouillé."
+        : "Touche une durée pour lancer le chrono. Pour qu'il sonne aussi appli fermée, active les notifications dans Réglages."}</p>
       <div class="group mt"><label class="row form-row"><span class="row-title">Date</span><input type="date" id="dInput" class="date-in" value="${todayISO()}"></label></div>
       <div class="save-wrap"><button class="btn btn-primary" id="saveSession">Enregistrer la séance</button></div>
 
@@ -1519,6 +1560,12 @@
       ${hist}`;
 
     readLogSets = wireSetTable($("#logSets"), ex, prev);
+    main.querySelectorAll("#restSeg [data-rest]").forEach((b) => b.addEventListener("click", () => {
+      const s = +b.dataset.rest;
+      if (ex.rest !== s) { ex.rest = s; save(); }
+      main.querySelectorAll("#restSeg [data-rest]").forEach((x) => x.classList.toggle("on", x === b));
+      startTimer(s, ex.name);
+    }));
     $("#saveSession").addEventListener("click", () => saveSession(ex.id));
     $("#exSettings").addEventListener("click", () => openExSheet(ex.id));
     const hb = $("#howBtn");
@@ -2197,6 +2244,119 @@
   });
   $("#exCancelBtn").addEventListener("click", () => { closeOverlay("#exSheet"); editingExId = null; });
 
+  // ================= CHRONO DE REPOS =================
+  // Appli ouverte : le compte à rebours tourne ici et bipe à la fin.
+  // Appli en arrière-plan (iOS la met en pause) : le serveur envoie « Repos terminé » à la seconde près.
+  // Si on regarde l'appli dans les 3 dernières secondes, on annule la notification pour ne pas sonner deux fois.
+  const TIMER_KEY = "carnet_de_charge_timer";
+  const REST_PRESETS = [60, 90, 120, 180];
+  let timer = null, timerTick = null, audioCtx = null, serverCanceled = false;
+  function fmtClock(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  function restDefault(ex) {
+    if (REST_PRESETS.includes(ex.rest)) return ex.rest;
+    if (ex.repMax <= 8) return prioOf(ex) === 1 ? 180 : 120;
+    return ex.repMax <= 12 ? 90 : 60;
+  }
+  function saveTimer() { try { if (timer) localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); else localStorage.removeItem(TIMER_KEY); } catch (e) {} }
+  function unlockAudio() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const src = audioCtx.createBufferSource();
+      src.buffer = audioCtx.createBuffer(1, 1, 22050);
+      src.connect(audioCtx.destination); src.start(0);
+    } catch (e) {}
+  }
+  function ring() {
+    if (!audioCtx) return;
+    try {
+      const t0 = audioCtx.currentTime + 0.05;
+      [0, 0.35, 0.7].forEach((d) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = "sine"; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t0 + d);
+        g.gain.exponentialRampToValueAtTime(0.6, t0 + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.26);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0 + d); o.stop(t0 + d + 0.3);
+      });
+    } catch (e) {}
+  }
+  async function serverTimer(seconds, label) {
+    if (!PUSH_URL || !state.notif.on || !("serviceWorker" in navigator)) return false;
+    const sub = await currentSub();
+    if (!sub) return false;
+    try {
+      const r = await fetch(PUSH_URL + "/timer", {
+        method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ endpoint: sub.endpoint, seconds, label })
+      });
+      return r.ok;
+    } catch (e) { return false; }
+  }
+  async function serverCancel() {
+    if (!PUSH_URL || !state.notif.on || !("serviceWorker" in navigator)) return;
+    const sub = await currentSub();
+    if (!sub) return;
+    fetch(PUSH_URL + "/timer/cancel", {
+      method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+      body: JSON.stringify({ endpoint: sub.endpoint })
+    }).catch(() => {});
+  }
+  function remainingSec() { return timer ? Math.max(0, Math.round((timer.endAt - Date.now()) / 1000)) : 0; }
+  function startTimer(seconds, label) {
+    unlockAudio();
+    timer = { endAt: Date.now() + seconds * 1000, total: seconds, label: label || "" };
+    serverCanceled = false; saveTimer();
+    serverTimer(seconds, timer.label);
+    renderTimer(); startTick();
+  }
+  function adjustTimer(delta) {
+    if (!timer) return;
+    timer.endAt = Math.max(Date.now() + 5000, timer.endAt + delta * 1000);
+    timer.total = Math.max(5, timer.total + delta);
+    serverCanceled = false; saveTimer();
+    serverTimer(remainingSec(), timer.label);
+    renderTimer();
+  }
+  function stopTimer() {
+    if (timer && !serverCanceled) serverCancel();
+    timer = null; saveTimer(); stopTick(); renderTimer();
+  }
+  function startTick() { stopTick(); timerTick = setInterval(tickTimer, 250); }
+  function stopTick() { clearInterval(timerTick); timerTick = null; }
+  function tickTimer() {
+    if (!timer) { stopTick(); return; }
+    const left = timer.endAt - Date.now();
+    const visible = document.visibilityState === "visible";
+    if (visible && left <= 3000 && !serverCanceled) { serverCanceled = true; serverCancel(); }
+    if (left <= 0) {
+      const justNow = left > -2500;
+      timer = null; saveTimer(); stopTick(); renderTimer();
+      if (visible && justNow) { ring(); toast("Repos terminé. À toi pour la série suivante."); }
+      return;
+    }
+    renderTimer();
+  }
+  function renderTimer() {
+    const bar = $("#timerBar");
+    document.body.classList.toggle("has-timer", !!timer);
+    if (!timer) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const left = Math.max(0, (timer.endAt - Date.now()) / 1000);
+    $("#tbTime").textContent = fmtClock(left);
+    $("#tbLabel").textContent = timer.label ? "Repos · " + timer.label : "Repos";
+    $("#tbProg").style.width = Math.max(0, Math.min(100, (1 - left / timer.total) * 100)) + "%";
+  }
+  $("#tbMinus").addEventListener("click", () => adjustTimer(-15));
+  $("#tbPlus").addEventListener("click", () => adjustTimer(15));
+  $("#tbStop").addEventListener("click", () => { stopTimer(); toast("Chrono arrêté."); });
+  try {
+    const t = JSON.parse(localStorage.getItem(TIMER_KEY) || "null");
+    if (t && t.endAt > Date.now()) { timer = t; renderTimer(); startTick(); } else saveTimer();
+  } catch (e) {}
+
   // ================= NOUVEAUTÉS =================
   const newsVideo = $("#newsVideo");
   function setSoundLabel() { $("#soundLabel").textContent = newsVideo.muted ? "Activer le son" : "Couper le son"; }
@@ -2277,7 +2437,12 @@
   // Si l'appli reste ouverte jusqu'au lendemain, les exercices « faits » se remettent à zéro au retour.
   let renderedOn = todayISO();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") {
+      // L'appli passe en arrière-plan : on s'assure que le serveur sonnera à la fin du repos.
+      if (timer && timer.endAt - Date.now() > 1500) { serverCanceled = false; serverTimer(remainingSec(), timer.label); }
+      return;
+    }
+    if (timer) tickTimer();
     fetchMessages();
     if (todayISO() !== renderedOn) {
       renderedOn = todayISO();

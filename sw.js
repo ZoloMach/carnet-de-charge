@@ -5,7 +5,7 @@
 // messages.json est toujours lu sur le réseau (jamais depuis le cache).
 // Il affiche aussi les notifications envoyées par le serveur (push-server/).
 // Les vidéos ne passent pas par le cache : Safari les lit par morceaux (requêtes Range).
-const CACHE = "carnet-v6";
+const CACHE = "carnet-v7";
 const SHELL = [
   "./",
   "./index.html",
@@ -37,6 +37,7 @@ self.addEventListener("push", (event) => {
     icon: "icons/icon-192.png",
     badge: "icons/icon-192.png",
     tag: data.tag || undefined,
+    renotify: !!data.tag,
     data: { url: data.url || "./" }
   }));
 });

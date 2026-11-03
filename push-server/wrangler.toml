@@ -14,6 +14,15 @@ VAPID_SUBJECT = "https://zolomach.github.io/carnet-de-charge/"
 MESSAGES_URL = "https://zolomach.github.io/carnet-de-charge/messages.json"
 ALLOWED_ORIGINS = "https://zolomach.github.io,http://localhost:5173"
 
+# Chrono de repos : un Durable Object (stockage SQLite, inclus dans l'offre gratuite) par téléphone.
+[[durable_objects.bindings]]
+name = "TIMERS"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]
+
 [[kv_namespaces]]
 binding = "SUBS"
 id = "5a5406a266dd4f9dbdc5bedf2c80c003"

@@ -266,6 +266,66 @@ async function sendMessages(env, subs) {
   }
 }
 
+// ---------- chrono de repos ----------
+// Un Durable Object par téléphone : il programme une alarme à la seconde près et envoie
+// « Repos terminé » à la fin, même si l'appli est en arrière-plan ou le téléphone verrouillé.
+export class RestTimer {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/start") {
+      const job = await req.json();
+      await this.state.storage.put("job", job);
+      await this.state.storage.setAlarm(job.at);
+      return new Response("ok");
+    }
+    if (url.pathname === "/cancel") {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.delete("job");
+      return new Response("ok");
+    }
+    return new Response("introuvable", { status: 404 });
+  }
+  async alarm() {
+    const job = await this.state.storage.get("job");
+    if (!job) return;
+    await this.state.storage.delete("job");
+    try {
+      const status = await sendPush(this.env, job.sub, { title: job.title, body: job.body, tag: "repos" });
+      console.log("chrono : notification envoyée, code", status, "écart", Date.now() - job.at, "ms");
+    } catch (e) {
+      console.log("chrono : échec", String(e && e.message || e));
+    }
+  }
+}
+
+async function handleTimer(req, env, cancel) {
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body.endpoint !== "string") return json(req, env, 400, { error: "adresse manquante" });
+  const key = await subKey(body.endpoint);
+  const stub = env.TIMERS.get(env.TIMERS.idFromName(key));
+  if (cancel) {
+    await stub.fetch("https://timer/cancel", { method: "POST" });
+    return json(req, env, 200, { ok: true });
+  }
+  const rec = await env.SUBS.get(key, "json");
+  if (!rec) return json(req, env, 404, { ok: false, error: "abonnement inconnu" });
+  if (!env.VAPID_PRIVATE_KEY) return json(req, env, 503, { ok: false, error: "cle_manquante" });
+  const seconds = Math.round(Number(body.seconds));
+  if (!(seconds >= 5 && seconds <= 1200)) return json(req, env, 400, { error: "durée invalide" });
+  const label = String(body.label || "").slice(0, 60);
+  await stub.fetch("https://timer/start", {
+    method: "POST",
+    body: JSON.stringify({
+      at: Date.now() + seconds * 1000,
+      sub: rec.sub,
+      title: "Repos terminé",
+      body: label ? `${label} : à toi pour la série suivante.` : "À toi pour la série suivante."
+    })
+  });
+  return json(req, env, 200, { ok: true });
+}
+
 // Exposées uniquement pour les tests de chiffrement et de signature.
 export { encryptPayload as _encryptPayload, vapidHeader as _vapidHeader };
 
@@ -280,6 +340,8 @@ export default {
       if (req.method === "POST" && url.pathname === "/subscribe") return await handleSubscribe(req, env, ctx);
       if (req.method === "POST" && url.pathname === "/unsubscribe") return await handleUnsubscribe(req, env);
       if (req.method === "POST" && url.pathname === "/test") return await handleTest(req, env);
+      if (req.method === "POST" && url.pathname === "/timer") return await handleTimer(req, env, false);
+      if (req.method === "POST" && url.pathname === "/timer/cancel") return await handleTimer(req, env, true);
       return json(req, env, 404, { error: "introuvable" });
     } catch (e) {
       // Toujours répondre avec les en-têtes CORS, sinon l'appli croit que le serveur est injoignable.
