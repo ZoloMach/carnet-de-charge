@@ -13,5 +13,13 @@
     "inApp": false,
     "title": "Carnet de Charge",
     "text": "Alors petite salope, tu t'es bien entraîné aujourd'hui ?"
+  },
+  {
+    "id": "sacha-2026-11-03-mise-a-jour",
+    "to": "*",
+    "not": ["zolomach"],
+    "inApp": false,
+    "title": "Mise à jour",
+    "text": "Petite salope du quartier, j'ai fait une mise à jour, va explorer l'appli pour voir la nouveauté."
   }
 ]
