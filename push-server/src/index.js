@@ -319,8 +319,8 @@ async function handleTimer(req, env, cancel) {
     body: JSON.stringify({
       at: Date.now() + seconds * 1000,
       sub: rec.sub,
-      title: "Repos terminé",
-      body: label ? `${label} : à toi pour la série suivante.` : "À toi pour la série suivante."
+      title: label ? `Fin du repos · ${label}` : "Fin du repos",
+      body: "Allez petite tana, fin du temps de repos, on y retourne !"
     })
   });
   return json(req, env, 200, { ok: true });
