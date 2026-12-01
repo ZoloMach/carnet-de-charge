@@ -702,7 +702,7 @@
 (function () {
   const STORE_KEY = "carnet_de_charge_v1";
   const THEME_KEY = "carnet_de_charge_theme";
-  const APP_VERSION = "3.5.1";
+  const APP_VERSION = "3.5.2";
   // Les nouveautés (vidéo + notes de version) s'affichent une fois quand cette valeur change.
   const NEWS_VERSION = "3.2";
   // Serveur de notifications (Cloudflare Worker, dossier push-server/) et sa clé publique VAPID.
@@ -938,10 +938,19 @@
     return st;
   }
 
-  let state = load() || seed();
+  // Démarrage prudent : on n'écrase JAMAIS des données qu'on n'a pas réussi à lire.
+  // Si la lecture échoue, on garde une copie brute à part et on n'enregistre rien au démarrage.
+  let rawStart, loadedStart = null;
+  try { rawStart = localStorage.getItem(STORE_KEY); } catch (e) { rawStart = undefined; }
+  if (rawStart) {
+    try { loadedStart = JSON.parse(rawStart); }
+    catch (e) { try { localStorage.setItem(STORE_KEY + "_illisible_" + Date.now(), rawStart); } catch (e2) {} }
+  }
+  const startSafeToSave = rawStart !== undefined && (!rawStart || !!loadedStart);
+  let state = loadedStart || seed();
   if (state.demo === true && state.seedVer !== 4) state = seed();
   state = normalizeState(state);
-  save();
+  if (startSafeToSave) save();
 
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 
