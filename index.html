@@ -702,7 +702,7 @@
 (function () {
   const STORE_KEY = "carnet_de_charge_v1";
   const THEME_KEY = "carnet_de_charge_theme";
-  const APP_VERSION = "3.5.2";
+  const APP_VERSION = "3.5.3";
   // Les nouveautés (vidéo + notes de version) s'affichent une fois quand cette valeur change.
   const NEWS_VERSION = "3.2";
   // Serveur de notifications (Cloudflare Worker, dossier push-server/) et sa clé publique VAPID.
@@ -1164,11 +1164,18 @@
   // L'historique est gardé : un exercice qui reste (même nom, ou un ancien nom listé dans « from »)
   // garde ses séances ; un exercice retiré est archivé, pas supprimé. Une copie permet d'annuler.
   const PROGRAM_UNDO_KEY = "carnet_de_charge_avant_programme";
+  // Proposé au pseudo visé. Un programme « siVide » est aussi proposé à une appli sans aucun
+  // exercice (données effacées, pseudo perdu avec), sauf aux pseudos exclus.
   function pendingProgram() {
     const me = normalize(state.profile.name);
-    if (!me) return null;
-    return remotePrograms.find((p) => p && p.id && Array.isArray(p.days) && !state.appliedPrograms.includes(p.id) && !programLater.has(p.id)
-      && (Array.isArray(p.to) ? p.to : [p.to]).some((x) => normalize(x) === me)) || null;
+    const empty = !state.exercises.some((e) => !e.archived);
+    return remotePrograms.find((p) => {
+      if (!p || !p.id || !Array.isArray(p.days) || state.appliedPrograms.includes(p.id) || programLater.has(p.id)) return false;
+      const to = (Array.isArray(p.to) ? p.to : [p.to]).map(normalize);
+      if (me && to.includes(me)) return true;
+      const not = (Array.isArray(p.not) ? p.not : []).map(normalize);
+      return !!p.siVide && empty && !(me && not.includes(me));
+    }) || null;
   }
   function applyProgram(p) {
     try { localStorage.setItem(PROGRAM_UNDO_KEY, JSON.stringify({ at: Date.now(), id: p.id, state })); } catch (e) {}
@@ -1197,6 +1204,8 @@
     state.days = progDays.concat(state.days.filter((d) => !progDays.includes(d)));
     state.appliedPrograms.push(p.id);
     state.demo = false;
+    // Le programme peut redonner son pseudo à quelqu'un qui l'a perdu.
+    if (p.pseudo && !normalize(state.profile.name)) state.profile.name = String(p.pseudo).slice(0, 40);
     save();
   }
   function programBackup() {

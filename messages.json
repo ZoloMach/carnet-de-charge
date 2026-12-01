@@ -28,5 +28,12 @@
     "inApp": false,
     "title": "Désolé Sacha",
     "text": "Tes séances ont été effacées, toutes nos excuses. Vois le bon côté : c'est l'occasion parfaite de retester ta force max. Note tes nouvelles charges dès ta prochaine séance, l'appli repart de là."
+  },
+  {
+    "id": "sacha-2026-12-01-stagiaire",
+    "to": "z0lsach",
+    "inApp": false,
+    "title": "Ton carnet est de retour",
+    "text": "Je suis le stagiaire de ZoloMach et j'ai fait la salope avec ton app, je suis désolé. Mon maître m'a bien fouetté."
   }
 ]
